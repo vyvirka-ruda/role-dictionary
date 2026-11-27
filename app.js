@@ -423,7 +423,15 @@ function show(role) {
   document.body.classList.add("has-role");
   if (window.matchMedia("(max-width: 900px)").matches) $("#rolePanel").scrollIntoView({ behavior: "smooth", block: "start" });
 }
+/* GoatCounter: count each hash route (role card, #market) as its own page view. */
+function trackView() {
+  const path = location.pathname + (location.hash || "");
+  const send = () => window.goatcounter?.count?.({ path, title: document.title });
+  if (window.goatcounter?.count) send();
+  else setTimeout(send, 1500); // script is async; try once more after it loads
+}
 function fromHash() {
+  setTimeout(trackView, 0);
   const slug = decodeURIComponent(location.hash.slice(1));
   const role = slug && state.bySlug.get(slug);
   if (slug === "market") {
