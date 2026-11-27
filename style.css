@@ -203,6 +203,35 @@ button { font: inherit; color: inherit; }
 .sec-notes { padding: 16px 18px; background: var(--warm-soft); border: 1px solid var(--warm-line); border-radius: 12px; }
 .sec-notes h3 { color: #7A5B12; }
 
+/* ===== Salary ===== */
+.sec-salary { padding: 18px 20px 14px; border: 1px solid var(--line); border-radius: 12px; }
+.sec-salary-empty { padding: 14px 20px; background: var(--bg); }
+.muted-note { margin: 0; color: var(--ink-3); font-size: 14px; }
+.sal-pool { margin: -4px 0 14px; font-size: 13.5px; color: var(--ink-2); }
+.sal-grid { display: grid; gap: 12px; }
+.sal-level { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: start; }
+.sal-name { font-weight: 600; font-size: 14px; padding-top: 1px; display: flex; flex-direction: column; }
+.sal-n { font-weight: 400; font-size: 12px; color: var(--ink-3); }
+.sal-lines { display: grid; gap: 6px; }
+.sal-line { display: grid; grid-template-columns: 64px minmax(80px, 1fr) 200px; gap: 10px; align-items: center; font-size: 13.5px; }
+.sal-k { color: var(--ink-3); font-size: 12.5px; }
+.sal-v { white-space: nowrap; }
+.sal-v b { font-weight: 700; }
+.sal-v .pct { color: var(--ink-3); font-size: 12.5px; }
+.sal-v .span { color: var(--ink-3); font-size: 12.5px; margin-left: 8px; }
+.sal-na { grid-column: 2 / -1; color: var(--ink-3); font-size: 12.5px; }
+.bar { position: relative; display: block; height: 10px; border-radius: 999px; background: var(--bg); overflow: hidden; }
+.bar .seg { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.bar-cur .seg { background: #7A8089; }
+.bar-exp .seg { background: var(--acc); }
+.sal-axis { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
+.sal-axis .ticks {
+  position: relative; height: 16px; margin-left: 74px; margin-right: 210px;
+  font-size: 11px; color: var(--ink-3); border-top: 1px solid var(--line);
+}
+.sal-axis .ticks span { position: absolute; top: 2px; transform: translateX(-50%); }
+.sal-foot { margin: 12px 0 0; font-size: 12.5px; color: var(--ink-3); line-height: 1.5; }
+
 /* ===== Footer ===== */
 .site-footer {
   padding: 18px 24px 24px; color: var(--ink-3); font-size: 13px; text-align: center;
@@ -224,5 +253,12 @@ button { font: inherit; color: inherit; }
     border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-2); cursor: pointer;
   }
   .role-title { font-size: 24px; }
+  .sec-salary { padding: 14px 14px 12px; }
+  .sal-level { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .sal-name { flex-direction: row; gap: 8px; align-items: baseline; }
+  .sal-line { grid-template-columns: 62px minmax(0, 1fr); row-gap: 2px; }
+  .sal-line .bar { grid-column: 2; }
+  .sal-v { grid-column: 2; white-space: normal; }
+  .sal-axis { display: none; }
   .welcome h2 { font-size: 21px; }
 }

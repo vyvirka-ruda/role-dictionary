@@ -31,6 +31,7 @@ const state = {
   pathByTitle: new Map(),   // role title -> [group keys]
   groupEls: new Map(),      // group key -> { li, btn, ul }
   roleBtns: new Map(),      // role title -> button
+  salaries: null,           // salaries.json (optional)
   selected: null
 };
 
@@ -170,6 +171,66 @@ function chips(items, cls = "chip") {
   return `<div class="chips">${items.map((t) => `<span class="${cls}">${esc(t)}</span>`).join("")}</div>`;
 }
 
+/* ---------- salaries ---------- */
+function fmtK(v) {
+  const k = v / 1000;
+  return Number.isInteger(k) ? String(k) : k.toFixed(1).replace(".0", "");
+}
+function fmtBand(lo, hi) {
+  if (!lo && hi) return `до $${fmtK(hi)}k`;
+  if (hi === null || hi === undefined) return `$${fmtK(lo)}k+`;
+  return `$${fmtK(lo)}–${fmtK(hi)}k`;
+}
+function distSummary(d) {
+  const bands = d.bands;
+  let acc = 0, med = bands[bands.length - 1];
+  for (const b of bands) { acc += b[2]; if (acc >= d.n / 2) { med = b; break; } }
+  const lo = Math.min(...bands.map((b) => b[0]));
+  const his = bands.map((b) => b[1]);
+  const hi = his.includes(null) ? null : Math.max(...his);
+  return { median: fmtBand(med[0], med[1]), span: fmtBand(lo, hi), single: bands.length === 1 };
+}
+function distBar(d, scaleMax, cls) {
+  const segs = d.bands.map(([lo, hi, c]) => {
+    const h = hi === null ? Math.min(lo + 1000, scaleMax) : Math.min(hi, scaleMax);
+    const left = (lo / scaleMax) * 100;
+    const width = Math.max(((h - lo) / scaleMax) * 100, 1.5);
+    const op = 0.25 + 0.75 * (c / Math.max(...d.bands.map((b) => b[2])));
+    return `<span class="seg" style="left:${left}%;width:${width}%;opacity:${op.toFixed(2)}" title="${fmtBand(lo, hi)}: ${Math.round((c / d.n) * 100)}%"></span>`;
+  }).join("");
+  return `<span class="bar ${cls}">${segs}</span>`;
+}
+function salaryLine(label, d, scaleMax, cls) {
+  if (!d) return `<div class="sal-line muted-line"><span class="sal-k">${label}</span><span class="sal-na">недостатньо даних</span></div>`;
+  const s = distSummary(d);
+  return `<div class="sal-line"><span class="sal-k">${label}</span>${distBar(d, scaleMax, cls)}
+    <span class="sal-v"><b>${s.median}</b>${s.single ? "" : `<span class="span">розкид ${s.span}</span>`}</span></div>`;
+}
+function renderSalary(role) {
+  const S = state.salaries;
+  if (!S) return "";
+  const poolId = S.roles?.[role.slug];
+  const pool = poolId && S.pools?.[poolId];
+  if (!pool) {
+    return `<section class="card-sec sec-salary sec-salary-empty"><h3>Зарплатний орієнтир</h3>
+      <p class="muted-note">По цій ролі поки недостатньо відповідей, щоб показати зарплатний орієнтир (потрібно щонайменше ${S.min_n || 5} на рівень).</p></section>`;
+  }
+  let maxHi = 0;
+  for (const l of pool.levels) for (const d of [l.current, l.expected]) if (d) for (const b of d.bands) maxHi = Math.max(maxHi, b[1] === null ? b[0] + 1000 : b[1]);
+  const scaleMax = Math.ceil(maxHi / 1000) * 1000;
+  const ticks = [];
+  for (let v = 0; v <= scaleMax; v += scaleMax > 6000 ? 2000 : 1000) ticks.push(`<span style="left:${(v / scaleMax) * 100}%">$${fmtK(v)}k</span>`);
+  const rows = pool.levels.map((l) => `<div class="sal-level">
+      <div class="sal-name">${esc(l.level)}<span class="sal-n">n=${Math.max(l.current?.n || 0, l.expected?.n || 0)}</span></div>
+      <div class="sal-lines">${salaryLine("Зараз", l.current, scaleMax, "bar-cur")}${salaryLine("Очікують", l.expected, scaleMax, "bar-exp")}</div>
+    </div>`).join("");
+  return `<section class="card-sec sec-salary"><h3>Зарплатний орієнтир</h3>
+    <p class="sal-pool">Група «${esc(pool.label)}»${pool.note ? ` · ${esc(pool.note)}` : ""} · ${esc(S.unit || "USD / місяць")}</p>
+    <div class="sal-grid">${rows}<div class="sal-axis"><span class="sal-axis-pad"></span><span class="ticks">${ticks.join("")}</span></div></div>
+    <p class="sal-foot">Жирним — медіанний діапазон, смуга показує розподіл відповідей (темніше — більше людей). Дані: ${esc(S.source)}. Показано рівні, де є щонайменше ${S.min_n} відповідей. «Зараз → Очікують» описує розподіл по групі, а не зміну доходу кожного кандидата.</p>
+  </section>`;
+}
+
 function renderRole(role) {
   const el = $("#role");
   const path = cleanPath(role.category_path);
@@ -188,6 +249,7 @@ function renderRole(role) {
   </div>`);
 
   if (s.role_snapshot) parts.push(`<p class="snapshot">${esc(s.role_snapshot)}</p>`);
+  parts.push(renderSalary(role));
   if (Array.isArray(c.job_title_synonyms) && c.job_title_synonyms.length) {
     parts.push(section(prettyKey("job_title_synonyms"), chips(c.job_title_synonyms), "sec-synonyms"));
   }
@@ -356,7 +418,12 @@ function renderStats(structure) {
 /* ---------- main ---------- */
 async function main() {
   try {
-    const [structure, payload] = await Promise.all([fetchJson("structure.json"), fetchJson("roles.json")]);
+    const [structure, payload, salaries] = await Promise.all([
+      fetchJson("structure.json"),
+      fetchJson("roles.json"),
+      fetchJson("salaries.json").catch(() => null)
+    ]);
+    state.salaries = salaries;
     const roles = Array.isArray(payload) ? payload : payload?.roles;
     if (!Array.isArray(roles)) throw new Error("roles.json має бути масивом або { roles: [...] }");
     state.roles = roles.filter((r) => r && r.title);
