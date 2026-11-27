@@ -1,17 +1,28 @@
 /* Role Dictionary — MilTech / Defence · Capyba-RA */
 :root {
-  --bg: #F6F6F3;
+  --bg: #F2F7F0;
   --surface: #FFFFFF;
-  --ink: #16191D;
-  --ink-2: #4A5058;
-  --ink-3: #7A8089;
-  --line: #E4E4DF;
-  --line-2: #D3D3CC;
-  --acc: #2448C8;
-  --acc-soft: #EAEEFB;
-  --acc-ink: #1B3699;
-  --warm-soft: #FBF5E6;
-  --warm-line: #EBDDB5;
+  --ink: #0E1F18;
+  --ink-2: #33463D;
+  --ink-3: #5F7369;
+  --line: #D6E4DA;
+  --line-2: #BCD1C3;
+  --acc: #0A8A5A;
+  --acc-soft: #DBF4E6;
+  --acc-ink: #066044;
+  --deep: #0C2A21;
+  --deep-2: #12392D;
+  --silver: #C9D1D6;
+  --lime: #C9F23D;
+  --pink: #FF6FAE;
+  --sun: #FFC93C;
+  --lilac: #B8A4FF;
+  --lime-soft: #F1FCCB;
+  --pink-soft: #FFE3EF;
+  --sun-soft: #FFF2CC;
+  --lilac-soft: #ECE6FF;
+  --warm-soft: #FFF2CC;
+  --warm-line: #F5D77A;
   --radius: 14px;
   --header-h: 76px;
   font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
@@ -163,7 +174,7 @@ button { font: inherit; color: inherit; }
   font-size: 12px; font-weight: 600; letter-spacing: 0.03em; padding: 3px 10px; border-radius: 999px;
 }
 .track-eng { background: var(--acc-soft); color: var(--acc-ink); }
-.track-non { background: var(--warm-soft); color: #7A5B12; }
+.track-non { background: var(--pink-soft); color: #9C1F5A; }
 .copy-link {
   font-size: 13px; padding: 4px 12px; border: 1px solid var(--line-2); border-radius: 8px;
   background: var(--surface); color: var(--ink-2); cursor: pointer; max-width: 100%; overflow-wrap: anywhere;
@@ -172,7 +183,7 @@ button { font: inherit; color: inherit; }
 
 .snapshot {
   margin: 22px 0 6px; font-size: 16.5px; line-height: 1.6; color: var(--ink);
-  padding-left: 16px; border-left: 3px solid var(--acc);
+  padding-left: 16px; border-left: 4px solid var(--lime);
 }
 
 .card-sec { margin-top: 26px; }
@@ -222,7 +233,7 @@ button { font: inherit; color: inherit; }
 .sal-na { grid-column: 2 / -1; color: var(--ink-3); font-size: 12.5px; }
 .bar { position: relative; display: block; height: 10px; border-radius: 999px; background: var(--bg); overflow: hidden; }
 .bar .seg { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
-.bar-cur .seg { background: #7A8089; }
+.bar-cur .seg { background: #8FA89B; }
 .bar-exp .seg { background: var(--acc); }
 .sal-axis { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
 .sal-axis .ticks {
@@ -276,3 +287,34 @@ button { font: inherit; color: inherit; }
   .sal-axis { display: none; }
   .welcome h2 { font-size: 21px; }
 }
+
+/* ===== Capyba palette: dark header + dopamine accents ===== */
+.site-header {
+  background:
+    radial-gradient(420px 160px at 92% 0%, rgba(201, 242, 61, 0.18), transparent 70%),
+    radial-gradient(360px 140px at 0% 100%, rgba(255, 111, 174, 0.14), transparent 70%),
+    var(--deep);
+  border-bottom: 0; color: #fff;
+}
+.brand .h1-sub { color: var(--lime); }
+.brand .by { color: var(--silver); }
+.brand .by a { color: #fff; }
+.brand .by a:hover { color: var(--lime); }
+.stat { border: 0; color: rgba(12, 42, 33, 0.85); }
+.stat b { color: var(--deep); }
+.stat:nth-child(1) { background: var(--lime); }
+.stat:nth-child(2) { background: var(--pink); }
+.stat:nth-child(3) { background: var(--sun); }
+.stat:nth-child(4) { background: var(--lilac); }
+.depth-0 > .tree-group { color: var(--deep); }
+.tree-role.is-selected { box-shadow: inset 3px 0 0 var(--acc); }
+.track-eng { background: var(--lime-soft); color: var(--acc-ink); }
+.examples .chip:nth-child(4n+1) { background: var(--acc-soft); border-color: transparent; }
+.examples .chip:nth-child(4n+2) { background: var(--pink-soft); border-color: transparent; }
+.examples .chip:nth-child(4n+3) { background: var(--sun-soft); border-color: transparent; }
+.examples .chip:nth-child(4n+4) { background: var(--lilac-soft); border-color: transparent; }
+.sec-salary { border-color: var(--line); border-top: 4px solid var(--lilac); }
+.confuse li { border-left: 4px solid var(--pink); }
+.hire-note a { background: var(--lime); color: var(--deep); border-color: var(--lime); }
+.hire-note a:hover { background: #DBFF5C; border-color: #DBFF5C; }
+.site-footer a:hover { color: var(--acc); }
