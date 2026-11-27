@@ -414,7 +414,7 @@
               "key": "additive_manufacturing_3d_printing",
               "children": [
                 {
-                  "title": "Additive Manufacturing Engineer / 3D Printing Engineer",
+                  "title": "3D Printing Engineer / Additive Manufacturing Engineer",
                   "type": "role",
                   "key": "additive_manufacturing_engineer_3d_printing_engineer"
                 }
@@ -449,7 +449,7 @@
               "type": "group",
               "key": "operations_management_production_context",
               "children": [
-                { "title": "Operations Manager (Production)", "type": "role", "key": "operations_manager_production" }
+                { "title": "Operations Manager (Production Context)", "type": "role", "key": "operations_manager_production" }
               ]
             }
           ]
@@ -473,8 +473,8 @@
               "type": "group",
               "key": "rd_product_qa",
               "children": [
-                { "title": "QA Engineer", "type": "role", "key": "qa_engineer_rd_product_qa" },
-                { "title": "QA Lead / Quality Assurance Lead", "type": "role", "key": "qa_lead_quality_assurance_lead" }
+                { "title": "QA Engineer (Defense / MilTech)", "type": "role", "key": "qa_engineer_rd_product_qa" },
+                { "title": "Quality Assurance Lead (Defense / MilTech)", "type": "role", "key": "qa_lead_quality_assurance_lead" }
               ]
             },
             {
@@ -511,7 +511,7 @@
               "key": "sales_business_development",
               "children": [
                 {
-                  "title": "Sales Manager / Business Development Manager (Defense)",
+                  "title": "Sales / Business Development Manager (Defense)",
                   "type": "role",
                   "key": "sales_manager_business_development_manager_defense"
                 }
@@ -523,7 +523,7 @@
               "key": "marketing_communications",
               "children": [
                 {
-                  "title": "Marketing / Communications Manager",
+                  "title": "Marketing / Communications Manager (Defense)",
                   "type": "role",
                   "key": "marketing_communications_manager"
                 }

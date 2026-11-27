@@ -1,336 +1,385 @@
-/* app.js — stable loader + tree + full role card (GitHub Pages friendly) */
+/* Role Dictionary — MilTech / Defence · Capyba-RA
+   Tree + search + role card. Static, GitHub Pages friendly. */
 
-const $ = (sel) => document.querySelector(sel);
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
-function safeText(x) {
-  if (x === null || x === undefined) return "";
-  if (typeof x === "string") return x;
-  try { return JSON.stringify(x, null, 2); } catch { return String(x); }
-}
+const LABELS = {
+  core_role_in_product: "Роль у продукті",
+  typical_responsibilities: "Типові задачі",
+  typical_stack_and_tools: "Стек та інструменти",
+  product_context: "Контекст Defense / MilTech",
+  job_title_synonyms: "Як роль називають у вакансіях",
+  recruiter_notes: "Нотатки для рекрутера",
+  not_to_confuse: "Не плутати з",
+  tags: "Теги"
+};
+const CONTENT_ORDER = [
+  "core_role_in_product",
+  "typical_responsibilities",
+  "typical_stack_and_tools",
+  "product_context"
+];
+const HIDDEN_TOP = new Set(["id", "title", "slug", "domain", "category_path", "summary", "content", "tags", "meta"]);
+const DEFAULT_OPEN = ["all_roles_miltech_defense", "engineering_rd", "embedded_firmware_engineering"];
+const EXAMPLES = ["Embedded Engineer", "PX4", "FOC", "RF", "Computer Vision", "Product Manager"];
 
-// Works on GitHub Pages subpaths (e.g. /role-dictionary/)
-function urlFor(file) {
-  // new URL(file, location.href) resolves correctly relative to current page
-  return new URL(file, window.location.href).toString();
-}
+const state = {
+  roles: [],
+  byTitle: new Map(),
+  bySlug: new Map(),
+  pathByTitle: new Map(),   // role title -> [group keys]
+  groupEls: new Map(),      // group key -> { li, btn, ul }
+  roleBtns: new Map(),      // role title -> button
+  selected: null
+};
 
-async function fetchJson(file) {
-  const url = urlFor(file);
-  const res = await fetch(url, { cache: "no-store" });
-
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new Error(`HTTP ${res.status} ${res.statusText} for ${url}. Body: ${text.slice(0, 120)}`);
-  }
-
-  const text = await res.text();
-  try {
-    return JSON.parse(text);
-  } catch (e) {
-    throw new Error(`JSON parse error in ${file}: ${e.message}. First 120 chars: ${text.slice(0, 120)}`);
-  }
-}
-
-function toTitleLabel(key) {
-  // pretty labels from snake_case keys
-  return String(key)
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (m) => m.toUpperCase());
-}
-
-function renderValue(value) {
-  if (value === null || value === undefined) return "";
-  if (Array.isArray(value)) {
-    if (value.length === 0) return "";
-    // array of strings or objects
-    const items = value.map((it) => {
-      if (typeof it === "string") return `<li>${escapeHtml(it)}</li>`;
-      if (typeof it === "object") {
-        // common pattern: { role, description }
-        const role = it.role ? `<b>${escapeHtml(it.role)}</b>` : "";
-        const desc = it.description ? ` — ${escapeHtml(it.description)}` : "";
-        const rest = Object.keys(it).filter(k => k !== "role" && k !== "description")
-          .map(k => `<div><b>${escapeHtml(toTitleLabel(k))}:</b> ${escapeHtml(safeText(it[k]))}</div>`)
-          .join("");
-        return `<li>${role}${desc}${rest ? `<div class="kv">${rest}</div>` : ""}</li>`;
-      }
-      return `<li>${escapeHtml(String(it))}</li>`;
-    }).join("");
-    return `<ul>${items}</ul>`;
-  }
-
-  if (typeof value === "object") {
-    const rows = Object.entries(value)
-      .map(([k, v]) => `<div class="kv-row"><div class="kv-k">${escapeHtml(toTitleLabel(k))}</div><div class="kv-v">${escapeHtml(safeText(v))}</div></div>`)
-      .join("");
-    return `<div class="kv">${rows}</div>`;
-  }
-
-  return `<p>${escapeHtml(String(value))}</p>`;
-}
-
-function escapeHtml(str) {
-  return String(str)
+/* ---------- utils ---------- */
+function esc(str) {
+  return String(str ?? "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#039;");
 }
+function prettyKey(key) {
+  return LABELS[key] || String(key).replace(/_/g, " ").replace(/^\w/, (m) => m.toUpperCase());
+}
+function cleanPath(path) {
+  return (Array.isArray(path) ? path : [])
+    .filter((p) => !/^ALL ROLES/i.test(p))
+    .map((p) => p.replace(/^NON-ENGINEERING MASTER STRUCTURE$/i, "NON-ENGINEERING"));
+}
+function plural(n, one, few, many) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
+}
+async function fetchJson(file) {
+  const res = await fetch(new URL(file, window.location.href), { cache: "no-store" });
+  if (!res.ok) throw new Error(`HTTP ${res.status} для ${file}`);
+  return res.json();
+}
 
-function buildRoleIndex(rolesArr) {
-  const byTitle = new Map();
-  for (const r of rolesArr) {
+/* ---------- data ---------- */
+function indexRoles(roles) {
+  for (const r of roles) {
     if (!r || !r.title) continue;
-    if (byTitle.has(r.title)) {
-      // duplicates should not happen; keep the first and warn
-      console.warn("Duplicate role title in roles.json:", r.title);
-      continue;
-    }
-    byTitle.set(r.title, r);
+    if (!state.byTitle.has(r.title)) state.byTitle.set(r.title, r);
+    if (r.slug && !state.bySlug.has(r.slug)) state.bySlug.set(r.slug, r);
   }
-  return byTitle;
+}
+function countRoles(node) {
+  if (node.type === "role") return 1;
+  return (node.children || []).reduce((s, c) => s + countRoles(c), 0);
 }
 
-function normalizeRolesPayload(payload) {
-  // supports both: [ ... ] and { roles: [ ... ] }
-  if (Array.isArray(payload)) return payload;
-  if (payload && Array.isArray(payload.roles)) return payload.roles;
-  return null;
+/* ---------- tree ---------- */
+function setOpen(key, open) {
+  const g = state.groupEls.get(key);
+  if (!g) return;
+  g.ul.hidden = !open;
+  g.btn.setAttribute("aria-expanded", String(open));
+  g.li.classList.toggle("open", open);
 }
-
-function setStatus(msg, err = null) {
-  const el = $("#results");
-  if (!el) return;
-  el.innerHTML = `<div class="status">
-    <b>${escapeHtml(msg)}</b>
-    ${err ? `<pre class="error">${escapeHtml(String(err.message || err))}</pre>` : ""}
-  </div>`;
-}
-
-function renderRoleCard(role) {
-  const el = $("#results");
-  if (!el) return;
-
-  const title = role.title || "(no title)";
-  const category = Array.isArray(role.category_path) ? role.category_path.join(" → ") : "";
-
-  // Render ALL fields (summary, content, tags, meta, etc.)
-  const sections = [];
-
-  // Header
-  sections.push(`<h2 class="role-title">${escapeHtml(title)}</h2>`);
-  if (category) sections.push(`<div class="role-path">${escapeHtml(category)}</div>`);
-
-  // Summary block
-  if (role.summary && typeof role.summary === "object") {
-    const summaryParts = [];
-    if (role.summary.role_snapshot) {
-      summaryParts.push(`<div class="block"><h3>Role snapshot</h3>${renderValue(role.summary.role_snapshot)}</div>`);
-    }
-    if (role.summary.not_to_confuse) {
-      summaryParts.push(`<div class="block"><h3>Не плутати з іншими ролями</h3>${renderValue(role.summary.not_to_confuse)}</div>`);
-    }
-
-    // any other summary keys
-    const otherSummary = Object.entries(role.summary)
-      .filter(([k]) => k !== "role_snapshot" && k !== "not_to_confuse")
-      .map(([k, v]) => `<div class="block"><h3>${escapeHtml(toTitleLabel(k))}</h3>${renderValue(v)}</div>`)
-      .join("");
-
-    if (summaryParts.length || otherSummary) {
-      sections.push(`<div class="card-section">${summaryParts.join("")}${otherSummary}</div>`);
-    }
-  }
-
-  // Content block — render every key (including recruiter_notes)
-  if (role.content && typeof role.content === "object") {
-    const contentHtml = Object.entries(role.content)
-      .map(([k, v]) => {
-        const label =
-          k === "recruiter_notes" ? "Нотатки для рекрутера" :
-          k === "job_title_synonyms" ? "Синоніми назв вакансій" :
-          toTitleLabel(k);
-        return `<div class="block"><h3>${escapeHtml(label)}</h3>${renderValue(v)}</div>`;
-      })
-      .join("");
-    sections.push(`<div class="card-section">${contentHtml}</div>`);
-  }
-
-  // Tags
-  if (Array.isArray(role.tags) && role.tags.length) {
-    sections.push(`<div class="block"><h3>Tags</h3><div class="tags">${role.tags.map(t => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div></div>`);
-  }
-
-  // Meta (and any other top-level fields not yet rendered)
-  const skipTop = new Set(["id", "title", "slug", "domain", "category_path", "summary", "content", "tags"]);
-  const extraTop = Object.entries(role)
-    .filter(([k]) => !skipTop.has(k))
-    .map(([k, v]) => `<div class="block"><h3>${escapeHtml(toTitleLabel(k))}</h3>${renderValue(v)}</div>`)
-    .join("");
-  if (extraTop) sections.push(`<div class="card-section">${extraTop}</div>`);
-
-  el.innerHTML = sections.join("");
-}
-
-function createTreeNode(node, roleIndex, state) {
+function buildNode(node, parents, depth) {
   const li = document.createElement("li");
 
   if (node.type === "group") {
+    li.className = `tree-node tree-group-node depth-${depth}`;
     const btn = document.createElement("button");
+    btn.type = "button";
     btn.className = "tree-group";
-    btn.type = "button";
-    btn.textContent = node.title;
-
-    const childrenWrap = document.createElement("ul");
-    childrenWrap.className = "tree-children";
-
-    const isOpen = state.openKeys.has(node.key);
-    childrenWrap.style.display = isOpen ? "block" : "none";
-
-    btn.addEventListener("click", () => {
-      const nowOpen = !state.openKeys.has(node.key);
-      if (nowOpen) state.openKeys.add(node.key);
-      else state.openKeys.delete(node.key);
-      childrenWrap.style.display = nowOpen ? "block" : "none";
-    });
-
-    li.appendChild(btn);
-
-    if (Array.isArray(node.children)) {
-      for (const ch of node.children) {
-        childrenWrap.appendChild(createTreeNode(ch, roleIndex, state));
-      }
-    }
-    li.appendChild(childrenWrap);
+    btn.innerHTML = `<span class="chev" aria-hidden="true"></span><span class="label">${esc(node.title)}</span><span class="count">${countRoles(node)}</span>`;
+    const ul = document.createElement("ul");
+    ul.className = "tree-children";
+    btn.addEventListener("click", () => setOpen(node.key, ul.hidden));
+    state.groupEls.set(node.key, { li, btn, ul });
+    for (const ch of node.children || []) ul.appendChild(buildNode(ch, [...parents, node.key], depth + 1));
+    li.append(btn, ul);
     return li;
   }
 
-  if (node.type === "role") {
-    const btn = document.createElement("button");
-    btn.className = "tree-role";
-    btn.type = "button";
-    btn.textContent = node.title;
-
-    btn.addEventListener("click", () => {
-      const role = roleIndex.get(node.title);
-      if (!role) {
-        setStatus(`Немає картки для ролі: ${node.title}`);
-        return;
-      }
-      state.selectedTitle = node.title;
-
-      // highlight selected (simple)
-      document.querySelectorAll(".tree-role.is-selected").forEach(el => el.classList.remove("is-selected"));
-      btn.classList.add("is-selected");
-
-      renderRoleCard(role);
-    });
-
-    li.appendChild(btn);
-    return li;
+  li.className = "tree-node tree-role-node";
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "tree-role";
+  btn.textContent = node.title;
+  const role = state.byTitle.get(node.title);
+  if (!role) {
+    btn.classList.add("no-card");
+    btn.title = "Картка ще в роботі";
   }
-
-  // fallback
-  li.textContent = node.title || "(unknown node)";
+  btn.addEventListener("click", () => role && go(role));
+  state.roleBtns.set(node.title, btn);
+  state.pathByTitle.set(node.title, parents);
+  li.appendChild(btn);
   return li;
 }
-
-function renderTree(structure, roleIndex) {
-  const treeEl = $("#tree");
-  if (!treeEl) return;
-
-  treeEl.innerHTML = "";
-  const state = {
-    openKeys: new Set([
-      "engineering_rd",                 // open main engineering
-      "embedded_firmware_engineering",  // open embedded
-      "hardware_engineering_electronics"
-    ]),
-    selectedTitle: null
-  };
-
+function renderTree(structure) {
+  const tree = $("#tree");
+  tree.innerHTML = "";
   const ul = document.createElement("ul");
   ul.className = "tree-root";
-  ul.appendChild(createTreeNode(structure, roleIndex, state));
-  treeEl.appendChild(ul);
+  ul.appendChild(buildNode(structure, [], 0));
+  tree.appendChild(ul);
+  for (const key of state.groupEls.keys()) setOpen(key, DEFAULT_OPEN.includes(key));
 }
-
-function setupSearch(rolesArr, roleIndex) {
-  const input = $("#search");
-  const reset = $("#reset");
-  if (!input) return;
-
-  const listEl = $("#results");
-  const renderSearchResults = (q) => {
-    const query = q.trim().toLowerCase();
-    if (!query) {
-      setStatus("Оберіть роль у дереві ліворуч.");
-      return;
-    }
-
-    const hits = rolesArr.filter((r) => {
-      const hay = [
-        r.title,
-        ...(Array.isArray(r.tags) ? r.tags : []),
-        ...(r.content?.job_title_synonyms || [])
-      ].map(x => (x || "").toString().toLowerCase()).join(" | ");
-      return hay.includes(query);
-    }).slice(0, 50);
-
-    if (!hits.length) {
-      listEl.innerHTML = `<div class="status"><b>Нічого не знайдено</b><p>Запит: ${escapeHtml(q)}</p></div>`;
-      return;
-    }
-
-    const html = hits.map(r => {
-      const cat = Array.isArray(r.category_path) ? r.category_path.join(" → ") : "";
-      return `<button class="search-hit" type="button" data-title="${escapeHtml(r.title)}">
-        <div class="hit-title">${escapeHtml(r.title)}</div>
-        <div class="hit-cat">${escapeHtml(cat)}</div>
-      </button>`;
-    }).join("");
-
-    listEl.innerHTML = `<div class="search-results">${html}</div>`;
-
-    listEl.querySelectorAll(".search-hit").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const t = btn.getAttribute("data-title");
-        const role = roleIndex.get(t);
-        if (role) renderRoleCard(role);
-      });
-    });
-  };
-
-  input.addEventListener("input", () => renderSearchResults(input.value));
-  if (reset) {
-    reset.addEventListener("click", () => {
-      input.value = "";
-      setStatus("Оберіть роль у дереві ліворуч.");
-    });
+function revealInTree(title) {
+  for (const key of state.pathByTitle.get(title) || []) setOpen(key, true);
+  $$(".tree-role.is-selected").forEach((b) => b.classList.remove("is-selected"));
+  const btn = state.roleBtns.get(title);
+  if (btn) {
+    btn.classList.add("is-selected");
+    const panel = $("#treePanel");
+    const top = btn.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+    if (top < 0 || top > panel.clientHeight - 40) btn.scrollIntoView({ block: "center" });
   }
 }
 
+/* ---------- role card ---------- */
+function list(items) {
+  if (!Array.isArray(items) || !items.length) return "";
+  return `<ul class="bullets">${items.map((it) => `<li>${esc(typeof it === "string" ? it : JSON.stringify(it))}</li>`).join("")}</ul>`;
+}
+function section(title, body, cls = "") {
+  return body ? `<section class="card-sec ${cls}"><h3>${esc(title)}</h3>${body}</section>` : "";
+}
+function confuseList(items) {
+  if (!Array.isArray(items) || !items.length) return "";
+  return `<ul class="confuse">${items.map((it) => {
+    const name = typeof it === "string" ? it : it.role || "";
+    const desc = typeof it === "object" && it.description ? it.description : "";
+    const target = findRoleLoose(name);
+    const nameHtml = target
+      ? `<a href="#${esc(target.slug)}" class="role-link">${esc(name)}</a>`
+      : `<span class="role-name">${esc(name)}</span>`;
+    return `<li>${nameHtml}${desc ? `<span class="desc">${esc(desc)}</span>` : ""}</li>`;
+  }).join("")}</ul>`;
+}
+function findRoleLoose(name) {
+  if (!name) return null;
+  if (state.byTitle.has(name)) return state.byTitle.get(name);
+  const n = name.toLowerCase();
+  return state.roles.find((r) => r.title.toLowerCase().startsWith(n)) || null;
+}
+function chips(items, cls = "chip") {
+  if (!Array.isArray(items) || !items.length) return "";
+  return `<div class="chips">${items.map((t) => `<span class="${cls}">${esc(t)}</span>`).join("")}</div>`;
+}
+
+function renderRole(role) {
+  const el = $("#role");
+  const path = cleanPath(role.category_path);
+  const track = path[0] || "";
+  const s = role.summary || {};
+  const c = role.content || {};
+
+  const parts = [];
+  parts.push(`<div class="card-head">
+    ${path.length ? `<div class="crumbs">${path.map(esc).join('<span class="sep">/</span>')}</div>` : ""}
+    <h2 class="role-title">${esc(role.title)}</h2>
+    <div class="card-actions">
+      ${track ? `<span class="track ${/^NON/i.test(track) ? "track-non" : "track-eng"}">${esc(track)}</span>` : ""}
+      <button type="button" class="copy-link" data-slug="${esc(role.slug)}">Скопіювати посилання</button>
+    </div>
+  </div>`);
+
+  if (s.role_snapshot) parts.push(`<p class="snapshot">${esc(s.role_snapshot)}</p>`);
+  if (Array.isArray(c.job_title_synonyms) && c.job_title_synonyms.length) {
+    parts.push(section(prettyKey("job_title_synonyms"), chips(c.job_title_synonyms), "sec-synonyms"));
+  }
+  for (const k of CONTENT_ORDER) parts.push(section(prettyKey(k), list(c[k])));
+  for (const [k, v] of Object.entries(c)) {
+    if (CONTENT_ORDER.includes(k) || k === "job_title_synonyms" || k === "recruiter_notes") continue;
+    parts.push(section(prettyKey(k), Array.isArray(v) ? list(v) : `<p>${esc(v)}</p>`));
+  }
+  parts.push(section(prettyKey("not_to_confuse"), confuseList(s.not_to_confuse), "sec-confuse"));
+  for (const [k, v] of Object.entries(s)) {
+    if (k === "role_snapshot" || k === "not_to_confuse") continue;
+    parts.push(section(prettyKey(k), Array.isArray(v) ? list(v) : `<p>${esc(v)}</p>`));
+  }
+  parts.push(section(prettyKey("recruiter_notes"), list(c.recruiter_notes), "sec-notes"));
+  for (const [k, v] of Object.entries(role)) {
+    if (HIDDEN_TOP.has(k)) continue;
+    parts.push(section(prettyKey(k), Array.isArray(v) ? list(v) : `<p>${esc(v)}</p>`));
+  }
+  parts.push(section(prettyKey("tags"), chips(role.tags, "tag"), "sec-tags"));
+
+  el.innerHTML = `<article class="role-card">${parts.join("")}</article>`;
+  el.scrollTop = 0;
+
+  $(".copy-link", el)?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const url = `${location.origin}${location.pathname}#${btn.dataset.slug}`;
+    try { await navigator.clipboard.writeText(url); btn.textContent = "Скопійовано"; }
+    catch { btn.textContent = url; }
+    setTimeout(() => (btn.textContent = "Скопіювати посилання"), 1800);
+  });
+}
+
+function renderWelcome() {
+  $("#role").innerHTML = `<div class="welcome">
+    <h2>Знайдіть роль за назвою вакансії</h2>
+    <p>У Defense Tech одна роль має десятки назв, а за однією назвою часто ховаються різні ролі. Довідник зводить їх до однієї карти: напрям → домен → піддомен → роль.</p>
+    <p>Оберіть роль у дереві або введіть у пошук назву посади, технологію чи синонім. Наприклад:</p>
+    <div class="chips examples">${EXAMPLES.map((x) => `<button type="button" class="chip chip-btn" data-q="${esc(x)}">${esc(x)}</button>`).join("")}</div>
+    <p class="muted">У картці ролі: що людина робить у продукті, типові задачі, стек, контекст Defense / MilTech, синоніми з вакансій і з якими ролями її не плутати.</p>
+  </div>`;
+  $$(".chip-btn", $("#role")).forEach((b) => b.addEventListener("click", () => {
+    const input = $("#search");
+    input.value = b.dataset.q;
+    input.dispatchEvent(new Event("input"));
+    input.focus();
+  }));
+}
+
+/* ---------- navigation ---------- */
+function go(role) {
+  if (location.hash.slice(1) !== role.slug) location.hash = role.slug;
+  else show(role);
+}
+function show(role) {
+  state.selected = role;
+  renderRole(role);
+  revealInTree(role.title);
+  $$(".search-hit").forEach((b) => b.classList.toggle("is-selected", b.dataset.slug === role.slug));
+  document.title = `${role.title} · Role Dictionary · Capyba-RA`;
+  document.body.classList.add("has-role");
+  if (window.matchMedia("(max-width: 900px)").matches) $("#rolePanel").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function fromHash() {
+  const slug = decodeURIComponent(location.hash.slice(1));
+  const role = slug && state.bySlug.get(slug);
+  if (role) show(role);
+  else {
+    state.selected = null;
+    $$(".is-selected").forEach((b) => b.classList.remove("is-selected"));
+    document.body.classList.remove("has-role");
+    document.title = "Role Dictionary — MilTech / Defence · Capyba-RA";
+    renderWelcome();
+  }
+}
+
+/* ---------- search ---------- */
+function setupSearch() {
+  const input = $("#search");
+  const clear = $("#clearSearch");
+  const results = $("#results");
+  const tree = $("#tree");
+  const actions = $("#treeActions");
+
+  const run = () => {
+    const q = input.value.trim().toLowerCase();
+    clear.hidden = !q;
+    if (!q) {
+      results.hidden = true;
+      tree.hidden = false;
+      actions.hidden = false;
+      return;
+    }
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const allIn = (hay) => tokens.every((tk) => hay.includes(tk));
+    const hits = [];
+    for (const r of state.roles) {
+      const syn = (r.content?.job_title_synonyms || []).map(String);
+      const tags = (Array.isArray(r.tags) ? r.tags : []).map(String);
+      const path = cleanPath(r.category_path).join(" / ").toLowerCase();
+      const snap = (r.summary?.role_snapshot || "").toLowerCase();
+      let score = 0, match = "";
+      const t = r.title.toLowerCase();
+      if (t === q) score = 100;
+      else if (t.startsWith(q)) score = 80;
+      else if (t.includes(q)) score = 60;
+      if (!score) {
+        const s = syn.find((x) => x.toLowerCase().includes(q));
+        if (s) { score = 50; match = s; }
+      }
+      if (!score && tokens.length > 1 && allIn(t)) score = 45;
+      if (!score && tokens.length > 1 && allIn([t, ...syn].join(" ").toLowerCase())) {
+        score = 40;
+        match = syn.find((x) => tokens.some((tk) => x.toLowerCase().includes(tk))) || "";
+      }
+      if (!score) {
+        const g = tags.find((x) => x.toLowerCase().includes(q));
+        if (g) { score = 20; match = `#${g}`; }
+      }
+      if (!score && path.includes(q)) { score = 15; match = "розділ: " + cleanPath(r.category_path).slice(1).join(" / "); }
+      if (!score && (snap.includes(q) || (tokens.length > 1 && allIn(snap)))) { score = 10; match = "згадується в описі"; }
+      if (score) hits.push({ r, score, match });
+    }
+    hits.sort((a, b) => b.score - a.score || a.r.title.localeCompare(b.r.title));
+
+    tree.hidden = true;
+    actions.hidden = true;
+    results.hidden = false;
+    results.innerHTML = hits.length
+      ? `<div class="results-meta">${hits.length} ${plural(hits.length, "роль", "ролі", "ролей")}</div>` +
+        hits.slice(0, 60).map(({ r, match }) => `<button type="button" class="search-hit${state.selected === r ? " is-selected" : ""}" data-slug="${esc(r.slug)}">
+          <span class="hit-title">${esc(r.title)}</span>
+          <span class="hit-cat">${esc(cleanPath(r.category_path).slice(1).join(" / "))}</span>
+          ${match && !match.startsWith("розділ") ? `<span class="hit-match">${match.startsWith("#") || match.startsWith("згад") ? esc(match) : `у вакансіях: «${esc(match)}»`}</span>` : ""}
+        </button>`).join("")
+      : `<div class="empty">Нічого не знайдено за запитом «${esc(input.value.trim())}». Спробуйте коротшу назву або технологію (наприклад, «PX4», «RF», «Linux»).</div>`;
+    $$(".search-hit", results).forEach((b) => b.addEventListener("click", () => {
+      const role = state.bySlug.get(b.dataset.slug);
+      if (role) go(role);
+    }));
+  };
+
+  input.addEventListener("input", run);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { input.value = ""; run(); }
+    if (e.key === "Enter") $(".search-hit", results)?.click();
+  });
+  clear.addEventListener("click", () => { input.value = ""; run(); input.focus(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "/" && document.activeElement !== input) { e.preventDefault(); input.focus(); }
+  });
+}
+
+/* ---------- stats ---------- */
+function renderStats(structure) {
+  const tracks = (structure.children || []).filter((n) => n.type === "group");
+  const domains = tracks.reduce((s, t) => s + (t.children || []).filter((n) => n.type === "group").length, 0);
+  const roles = countRoles(structure);
+  const rolesRounded = roles >= 20 ? `${Math.floor(roles / 10) * 10}+` : String(roles);
+  $("#stats").innerHTML = [
+    [tracks.length, plural(tracks.length, "напрям", "напрями", "напрямів")],
+    [domains, plural(domains, "домен", "домени", "доменів")],
+    [rolesRounded, "ролей"]
+  ].map(([n, l]) => `<span class="stat"><b>${n}</b> ${l}</span>`).join("");
+}
+
+/* ---------- main ---------- */
 async function main() {
   try {
-    setStatus("Завантажую structure.json і roles.json…");
-    const structure = await fetchJson("structure.json");
-    const rolesPayload = await fetchJson("roles.json");
-    const rolesArr = normalizeRolesPayload(rolesPayload);
+    const [structure, payload] = await Promise.all([fetchJson("structure.json"), fetchJson("roles.json")]);
+    const roles = Array.isArray(payload) ? payload : payload?.roles;
+    if (!Array.isArray(roles)) throw new Error("roles.json має бути масивом або { roles: [...] }");
+    state.roles = roles.filter((r) => r && r.title);
+    indexRoles(state.roles);
+    renderTree(structure);
+    renderStats(structure);
+    setupSearch();
 
-    if (!rolesArr) {
-      throw new Error("roles.json має бути масивом або { roles: [...] }");
-    }
+    $("#expandAll").addEventListener("click", () => { for (const k of state.groupEls.keys()) setOpen(k, true); });
+    $("#collapseAll").addEventListener("click", () => {
+      for (const k of state.groupEls.keys()) setOpen(k, k === "all_roles_miltech_defense");
+    });
+    $("#role").addEventListener("click", (e) => {
+      const a = e.target.closest("a.role-link");
+      if (a) { e.preventDefault(); const r = state.bySlug.get(a.getAttribute("href").slice(1)); if (r) go(r); }
+    });
+    $("#backToTree")?.addEventListener("click", () => $("#treePanel").scrollIntoView({ behavior: "smooth" }));
 
-    const roleIndex = buildRoleIndex(rolesArr);
-
-    renderTree(structure, roleIndex);
-    setupSearch(rolesArr, roleIndex);
-
-    setStatus("Оберіть роль у дереві ліворуч.");
+    window.addEventListener("hashchange", fromHash);
+    fromHash();
   } catch (e) {
     console.error(e);
-    setStatus("Помилка завантаження structure.json / roles.json", e);
+    $("#tree").innerHTML = `<div class="empty">Не вдалося завантажити дані довідника. Оновіть сторінку.<br><small>${esc(e.message)}</small></div>`;
   }
 }
 
