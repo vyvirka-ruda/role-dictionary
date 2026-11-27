@@ -181,27 +181,30 @@ function fmtBand(lo, hi) {
   if (hi === null || hi === undefined) return `$${fmtK(lo)}k+`;
   return `$${fmtK(lo)}–${fmtK(hi)}k`;
 }
+const distTotal = (d) => d.bands.reduce((s, b) => s + b[2], 0);
 function distSummary(d) {
   const bands = d.bands;
+  const total = distTotal(d);
   let acc = 0, med = bands[bands.length - 1];
-  for (const b of bands) { acc += b[2]; if (acc >= d.n / 2) { med = b; break; } }
+  for (const b of bands) { acc += b[2]; if (acc >= total / 2) { med = b; break; } }
   const lo = Math.min(...bands.map((b) => b[0]));
   const his = bands.map((b) => b[1]);
   const hi = his.includes(null) ? null : Math.max(...his);
   return { median: fmtBand(med[0], med[1]), span: fmtBand(lo, hi), single: bands.length === 1 };
 }
 function distBar(d, scaleMax, cls) {
+  const total = distTotal(d);
   const segs = d.bands.map(([lo, hi, c]) => {
     const h = hi === null ? Math.min(lo + 1000, scaleMax) : Math.min(hi, scaleMax);
     const left = (lo / scaleMax) * 100;
     const width = Math.max(((h - lo) / scaleMax) * 100, 1.5);
     const op = 0.25 + 0.75 * (c / Math.max(...d.bands.map((b) => b[2])));
-    return `<span class="seg" style="left:${left}%;width:${width}%;opacity:${op.toFixed(2)}" title="${fmtBand(lo, hi)}: ${Math.round((c / d.n) * 100)}%"></span>`;
+    return `<span class="seg" style="left:${left}%;width:${width}%;opacity:${op.toFixed(2)}" title="${fmtBand(lo, hi)}: ${Math.round((c / total) * 100)}%"></span>`;
   }).join("");
   return `<span class="bar ${cls}">${segs}</span>`;
 }
 function salaryLine(label, d, scaleMax, cls) {
-  if (!d) return `<div class="sal-line muted-line"><span class="sal-k">${label}</span><span class="sal-na">недостатньо даних</span></div>`;
+  if (!d) return `<div class="sal-line muted-line"><span class="sal-k">${label}</span><span class="sal-na">немає даних</span></div>`;
   const s = distSummary(d);
   return `<div class="sal-line"><span class="sal-k">${label}</span>${distBar(d, scaleMax, cls)}
     <span class="sal-v"><b>${s.median}</b>${s.single ? "" : `<span class="span">розкид ${s.span}</span>`}</span></div>`;
@@ -213,7 +216,7 @@ function renderSalary(role) {
   const pool = poolId && S.pools?.[poolId];
   if (!pool) {
     return `<section class="card-sec sec-salary sec-salary-empty"><h3>Зарплатний орієнтир</h3>
-      <p class="muted-note">По цій ролі поки недостатньо відповідей, щоб показати зарплатний орієнтир (потрібно щонайменше ${S.min_n || 5} на рівень).</p></section>`;
+      <p class="muted-note">Для цієї ролі зарплатний орієнтир з'явиться в наступних хвилях дослідження.</p></section>`;
   }
   let maxHi = 0;
   for (const l of pool.levels) for (const d of [l.current, l.expected]) if (d) for (const b of d.bands) maxHi = Math.max(maxHi, b[1] === null ? b[0] + 1000 : b[1]);
@@ -221,13 +224,13 @@ function renderSalary(role) {
   const ticks = [];
   for (let v = 0; v <= scaleMax; v += scaleMax > 6000 ? 2000 : 1000) ticks.push(`<span style="left:${(v / scaleMax) * 100}%">$${fmtK(v)}k</span>`);
   const rows = pool.levels.map((l) => `<div class="sal-level">
-      <div class="sal-name">${esc(l.level)}<span class="sal-n">n=${Math.max(l.current?.n || 0, l.expected?.n || 0)}</span></div>
+      <div class="sal-name">${esc(l.level)}</div>
       <div class="sal-lines">${salaryLine("Зараз", l.current, scaleMax, "bar-cur")}${salaryLine("Очікують", l.expected, scaleMax, "bar-exp")}</div>
     </div>`).join("");
   return `<section class="card-sec sec-salary"><h3>Зарплатний орієнтир</h3>
     <p class="sal-pool">Група «${esc(pool.label)}»${pool.note ? ` · ${esc(pool.note)}` : ""} · ${esc(S.unit || "USD / місяць")}</p>
     <div class="sal-grid">${rows}<div class="sal-axis"><span class="sal-axis-pad"></span><span class="ticks">${ticks.join("")}</span></div></div>
-    <p class="sal-foot">Жирним — медіанний діапазон, смуга показує розподіл відповідей (темніше — більше людей). Дані: ${esc(S.source)}. Показано рівні, де є щонайменше ${S.min_n} відповідей. «Зараз → Очікують» описує розподіл по групі, а не зміну доходу кожного кандидата.</p>
+    <p class="sal-foot">Жирним — медіанний діапазон, смуга показує розподіл відповідей (темніше — більше людей). Дані: ${esc(S.source)}. «Зараз → Очікують» описує розподіл по групі, а не зміну доходу кожного кандидата.</p>
   </section>`;
 }
 
