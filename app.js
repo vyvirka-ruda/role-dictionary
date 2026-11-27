@@ -22,6 +22,7 @@ const CONTENT_ORDER = [
 ];
 const HIDDEN_TOP = new Set(["id", "title", "slug", "domain", "category_path", "summary", "content", "tags", "meta"]);
 const DEFAULT_OPEN = ["all_roles_miltech_defense", "engineering_rd", "embedded_firmware_engineering"];
+const CONTACT_URL = "https://www.linkedin.com/company/capyba-ra/";
 const EXAMPLES = ["Embedded Engineer", "PX4", "FOC", "RF", "Computer Vision", "Product Manager"];
 
 const state = {
@@ -47,10 +48,17 @@ function esc(str) {
 function prettyKey(key) {
   return LABELS[key] || String(key).replace(/_/g, " ").replace(/^\w/, (m) => m.toUpperCase());
 }
+// Display label for tree groups / breadcrumbs: no draft numbering, no "MASTER STRUCTURE".
+function niceTitle(t) {
+  return String(t ?? "")
+    .replace(/^ALL ROLES\b.*$/i, "All roles")
+    .replace(/^NON-ENGINEERING MASTER STRUCTURE$/i, "NON-ENGINEERING")
+    .replace(/^\d+(\.\d+)*\.?\s+/, "");
+}
 function cleanPath(path) {
   return (Array.isArray(path) ? path : [])
     .filter((p) => !/^ALL ROLES/i.test(p))
-    .map((p) => p.replace(/^NON-ENGINEERING MASTER STRUCTURE$/i, "NON-ENGINEERING"));
+    .map(niceTitle);
 }
 function plural(n, one, few, many) {
   const m10 = n % 10, m100 = n % 100;
@@ -93,7 +101,7 @@ function buildNode(node, parents, depth) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "tree-group";
-    btn.innerHTML = `<span class="chev" aria-hidden="true"></span><span class="label">${esc(node.title)}</span><span class="count">${countRoles(node)}</span>`;
+    btn.innerHTML = `<span class="chev" aria-hidden="true"></span><span class="label">${esc(niceTitle(node.title))}</span><span class="count">${countRoles(node)}</span>`;
     const ul = document.createElement("ul");
     ul.className = "tree-children";
     btn.addEventListener("click", () => setOpen(node.key, ul.hidden));
@@ -272,6 +280,10 @@ function renderRole(role) {
     parts.push(section(prettyKey(k), Array.isArray(v) ? list(v) : `<p>${esc(v)}</p>`));
   }
   parts.push(section(prettyKey("tags"), chips(role.tags, "tag"), "sec-tags"));
+  parts.push(`<aside class="hire-note">
+    <p><b>Шукаєте таку людину в команду?</b> Capyba-RA допомагає Defense Tech-компаніям закривати технічні й нетехнічні ролі. Напишіть нам, підкажемо, з чого почати)</p>
+    <a href="${CONTACT_URL}" target="_blank" rel="noopener">Написати в LinkedIn →</a>
+  </aside>`);
 
   el.innerHTML = `<article class="role-card">${parts.join("")}</article>`;
   el.scrollTop = 0;

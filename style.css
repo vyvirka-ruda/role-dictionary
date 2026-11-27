@@ -232,6 +232,20 @@ button { font: inherit; color: inherit; }
 .sal-axis .ticks span { position: absolute; top: 2px; transform: translateX(-50%); }
 .sal-foot { margin: 12px 0 0; font-size: 12.5px; color: var(--ink-3); line-height: 1.5; }
 
+/* ===== Hire note (quiet CTA at the end of a card) ===== */
+.hire-note {
+  margin-top: 32px; padding-top: 18px; border-top: 1px solid var(--line);
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  font-size: 14px; color: var(--ink-2);
+}
+.hire-note p { margin: 0; flex: 1 1 360px; }
+.hire-note b { color: var(--ink); font-weight: 600; }
+.hire-note a {
+  flex: 0 0 auto; font-size: 13.5px; font-weight: 600; text-decoration: none; color: var(--acc);
+  padding: 6px 12px; border: 1px solid var(--line-2); border-radius: 8px;
+}
+.hire-note a:hover { border-color: var(--acc); background: var(--acc-soft); }
+
 /* ===== Footer ===== */
 .site-footer {
   padding: 18px 24px 24px; color: var(--ink-3); font-size: 13px; text-align: center;
